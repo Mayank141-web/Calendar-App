@@ -13,6 +13,7 @@ The app has two panels: a **monthly calendar** on the left and a **task list** o
 ## Features
 
 - **Light Mode / Dark Mode toggle**: one click switches the whole app. The choice is stored in `calendar_data.ser` with your tasks, so the app opens in the mode you last used
+- **Import and export `.ics` calendar files**: move events to and from Google Calendar, Apple Calendar, Outlook or another copy of MyCalendar. Pick whole days, single events, or everything
 - **One-command install from the terminal** on Windows, macOS and Linux
 - **Automatic updates**: the app checks for a new version each time it starts and installs it with one click, keeping your calendar
 - **Cross-platform**: native installers for Windows, macOS (Apple Silicon and Intel) and Linux (any distro), plus a plain `.jar` for any system with Java
@@ -23,6 +24,26 @@ The app has two panels: a **monthly calendar** on the left and a **task list** o
 - **Automatic, crash-safe saving**: data is written to a temporary file and then swapped in, so a crash can't corrupt your calendar. If a data file can't be read, a `.bak` copy is kept before anything overwrites it
 - **Smart file discovery**: on first launch the app checks common locations (Downloads, Desktop, Documents, home), then searches your home folder. It remembers the location for future runs
 - **Backwards compatible**: data files from v1.0 open as they are
+
+---
+
+## Import & export (.ics)
+
+`.ics` is the standard calendar file that Google Calendar, Apple Calendar, Outlook and most other calendar apps can open and create.
+
+![Choosing what to export](screenshot-export.png)
+
+**Export:** click **Export .ics** above the task list. Every task starts ticked, so to export everything just click **Export** and choose where to save the file. To export only some:
+- Untick or tick a **day** to include or leave out all of its events, or tick single **events**
+- Or use the one-click buttons: **Everything**, **Nothing**, **Only** *today's date*, **Only** *this month*
+
+**Import:** click **Import .ics** and pick the file, or just **drag a `.ics` file onto the MyCalendar window**. You'll see every event in the file, grouped by day, and choose which to add the same way. Events already in your calendar start unticked, so importing the same file twice doesn't create duplicates. After importing, MyCalendar jumps to the first imported day.
+
+Good to know:
+- Times are converted to your computer's time zone.
+- All-day events are imported at 00:00, and repeating events are imported once, on their first date (both are labelled in the list).
+- Cancelled events are skipped.
+- **To get a file from Google Calendar:** Settings → Import & export → Export. **Apple Calendar:** File → Export → Export…
 
 ---
 
@@ -77,13 +98,13 @@ You can also download a file directly. Get the latest version from the [Releases
 
 | System | File |
 |---|---|
-| Windows 10 / 11 | `MyCalendar-2.1-Windows-x64.msi` (installer) or `MyCalendar-2.1-Windows-x64-portable.zip` (no install needed) |
-| macOS: Apple Silicon (M1 or newer) | `MyCalendar-2.1-macOS-AppleSilicon.dmg` |
-| macOS: Intel | `MyCalendar-2.1-macOS-Intel.dmg` |
-| Ubuntu, Debian, Linux Mint, Pop!_OS, elementary… | `MyCalendar-2.1-Linux-amd64.deb` |
-| Fedora, RHEL, CentOS, openSUSE… | `MyCalendar-2.1-Linux-x86_64.rpm` |
-| **Any** Linux distro (Arch, Manjaro, Gentoo, …) | `MyCalendar-2.1-Linux-x86_64.AppImage` or `MyCalendar-2.1-Linux-x86_64.tar.gz` |
-| Anything else with Java 17+ installed | `MyCalendar-2.1.jar` |
+| Windows 10 / 11 | `MyCalendar-2.2-Windows-x64.msi` (installer) or `MyCalendar-2.2-Windows-x64-portable.zip` (no install needed) |
+| macOS: Apple Silicon (M1 or newer) | `MyCalendar-2.2-macOS-AppleSilicon.dmg` |
+| macOS: Intel | `MyCalendar-2.2-macOS-Intel.dmg` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS, elementary… | `MyCalendar-2.2-Linux-amd64.deb` |
+| Fedora, RHEL, CentOS, openSUSE… | `MyCalendar-2.2-Linux-x86_64.rpm` |
+| **Any** Linux distro (Arch, Manjaro, Gentoo, …) | `MyCalendar-2.2-Linux-x86_64.AppImage` or `MyCalendar-2.2-Linux-x86_64.tar.gz` |
+| Anything else with Java 17+ installed | `MyCalendar-2.2.jar` |
 
 The installers include their own Java runtime, so you don't need to install anything else.
 
@@ -93,11 +114,11 @@ The installers include their own Java runtime, so you don't need to install anyt
   > Windows SmartScreen may warn that the app is from an unknown publisher because it isn't code-signed. Click **More info → Run anyway**.
 - **macOS**: open the `.dmg` and drag **MyCalendar** into Applications.
   > macOS may block the first launch because the app isn't notarized. Go to **System Settings → Privacy & Security** and click **Open Anyway**. If macOS says the app is "damaged", run `xattr -cr /Applications/MyCalendar.app` in Terminal.
-- **Linux (.deb)**: `sudo apt install ./MyCalendar-2.1-Linux-amd64.deb`
-- **Linux (.rpm)**: `sudo dnf install ./MyCalendar-2.1-Linux-x86_64.rpm` (or `sudo zypper install …` on openSUSE)
-- **Linux (AppImage)**: `chmod +x MyCalendar-2.1-Linux-x86_64.AppImage` and double-click it, or run `./MyCalendar-2.1-Linux-x86_64.AppImage`
-- **Linux (.tar.gz)**: `tar -xzf MyCalendar-2.1-Linux-x86_64.tar.gz` and run `./MyCalendar/bin/MyCalendar`
-- **JAR**: `java -jar MyCalendar-2.1.jar`
+- **Linux (.deb)**: `sudo apt install ./MyCalendar-2.2-Linux-amd64.deb`
+- **Linux (.rpm)**: `sudo dnf install ./MyCalendar-2.2-Linux-x86_64.rpm` (or `sudo zypper install …` on openSUSE)
+- **Linux (AppImage)**: `chmod +x MyCalendar-2.2-Linux-x86_64.AppImage` and double-click it, or run `./MyCalendar-2.2-Linux-x86_64.AppImage`
+- **Linux (.tar.gz)**: `tar -xzf MyCalendar-2.2-Linux-x86_64.tar.gz` and run `./MyCalendar/bin/MyCalendar`
+- **JAR**: `java -jar MyCalendar-2.2.jar`
 
 The .deb, .rpm and .tar.gz installs place the app in `/opt/mycalendar` and add it to the application menu.
 
@@ -115,6 +136,9 @@ Calendar-App-main/CalendarApp/
 │   ├── Events.java        # Right panel: task list, Light/Dark toggle, Add Task button
 │   ├── TaskEditor.java    # Modal dialog for creating and editing tasks
 │   ├── Updater.java       # Checks for new releases, verifies and installs them
+│   ├── Ics.java           # Reads and writes .ics calendar files
+│   ├── IcsTransfer.java   # Import/Export buttons, file pickers and drag-and-drop
+│   ├── SelectionDialog.java # Pick days or events to import/export
 │   ├── TaskManager.java   # Data layer: tasks + Light/Dark setting, file save/load/search
 │   ├── Task.java          # Serializable task model (title, description, dateTime)
 │   └── DayLabel.java      # Styled JLabel used for calendar day cells
@@ -165,7 +189,7 @@ java -jar build/MyCalendar.jar
 `jpackage` (part of JDK 17+) builds an installer for the OS you run it on. Put the JAR in its own folder first (for example `build/jar/MyCalendar.jar`), then run the command below. `--app-version` must match `VERSION` so the updater knows which version is installed.
 
 ```bash
-jpackage --name MyCalendar --app-version 2.1 \
+jpackage --name MyCalendar --app-version 2.2 \
   --input build/jar --main-jar MyCalendar.jar --main-class Calendar.Main \
   --add-modules java.desktop,java.prefs,jdk.crypto.ec \
   --type <TYPE> --icon packaging/<ICON>

@@ -26,6 +26,7 @@ public class App {
 
         frame.getContentPane().removeAll();
         frame.getContentPane().add(mainPanel);
+        IcsTransfer.installDropTarget(this);
         refresh();
     }
 

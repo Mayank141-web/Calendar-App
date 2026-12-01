@@ -18,7 +18,7 @@ public class Events extends JPanel {
         setLayout(new BorderLayout());
         setBackground(Theme.background());
 
-        // ---- Header: title on the left, buttons on the right ----
+        // ---- Header: title and Add Task, with a toolbar row underneath ----
         JLabel titleLabel = Theme.paint(new JLabel("Tasks for " + currentDate));
         titleLabel.setFont(Theme.font(Font.BOLD, 20));
 
@@ -26,28 +26,53 @@ public class Events extends JPanel {
         leftPanel.setOpaque(false);
         leftPanel.add(titleLabel);
 
-        Font buttonFont = Theme.font(Font.BOLD, 14);
-
-        // Light / Dark mode toggle
-        JButton themeButton = Theme.button(Theme.isDark() ? "Light Mode" : "Dark Mode",
-                Theme.neutralButton(), Theme.text(), buttonFont);
-        themeButton.setToolTipText("Switch between Light Mode and Dark Mode");
-        themeButton.addActionListener(e -> app.toggleDarkMode());
-
         // Add Task button (green)
-        JButton addButton = Theme.button("+ Add Task", Theme.GREEN, Color.WHITE, buttonFont);
+        JButton addButton = Theme.button("+ Add Task", Theme.GREEN, Color.WHITE, Theme.font(Font.BOLD, 14));
         addButton.addActionListener(e -> new TaskEditor(new Task(currentDate), app));
 
         JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 5));
         rightPanel.setOpaque(false);
-        rightPanel.add(themeButton);
         rightPanel.add(addButton);
 
-        JPanel headerPanel = new JPanel(new BorderLayout());
+        JPanel titleRow = new JPanel(new BorderLayout());
+        titleRow.setOpaque(false);
+        titleRow.add(leftPanel, BorderLayout.WEST);
+        titleRow.add(rightPanel, BorderLayout.EAST);
+
+        Font toolFont = Theme.font(Font.BOLD, 13);
+
+        // Import / Export .ics files (Google Calendar, Apple Calendar, Outlook...)
+        JButton importButton = Theme.button("Import .ics", Theme.neutralButton(), Theme.text(), toolFont);
+        importButton.setToolTipText("Add events from a calendar file. Tip: you can also drag a .ics file onto this window.");
+        importButton.addActionListener(e -> IcsTransfer.importTasks(app));
+        JButton exportButton = Theme.button("Export .ics", Theme.neutralButton(), Theme.text(), toolFont);
+        exportButton.setToolTipText("Save some or all of your tasks as a calendar file");
+        exportButton.addActionListener(e -> IcsTransfer.exportTasks(app));
+
+        // Light / Dark mode toggle
+        JButton themeButton = Theme.button(Theme.isDark() ? "Light Mode" : "Dark Mode",
+                Theme.neutralButton(), Theme.text(), toolFont);
+        themeButton.setToolTipText("Switch between Light Mode and Dark Mode");
+        themeButton.addActionListener(e -> app.toggleDarkMode());
+
+        JPanel fileTools = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        fileTools.setOpaque(false);
+        fileTools.add(importButton);
+        fileTools.add(exportButton);
+        JPanel viewTools = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        viewTools.setOpaque(false);
+        viewTools.add(themeButton);
+
+        JPanel toolRow = new JPanel(new BorderLayout());
+        toolRow.setOpaque(false);
+        toolRow.add(fileTools, BorderLayout.WEST);
+        toolRow.add(viewTools, BorderLayout.EAST);
+
+        JPanel headerPanel = new JPanel(new BorderLayout(0, 6));
         headerPanel.setOpaque(false);
         headerPanel.setBorder(BorderFactory.createEmptyBorder(10, 5, 10, 5));
-        headerPanel.add(leftPanel, BorderLayout.WEST);
-        headerPanel.add(rightPanel, BorderLayout.EAST);
+        headerPanel.add(titleRow, BorderLayout.NORTH);
+        headerPanel.add(toolRow, BorderLayout.SOUTH);
 
         // ---- Tasks list ----
         JPanel tasksPanel = new JPanel();

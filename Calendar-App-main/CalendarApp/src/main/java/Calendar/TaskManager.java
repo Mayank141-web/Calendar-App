@@ -191,5 +191,21 @@ public class TaskManager implements Serializable {
         });
     }
 
+    // Adds many tasks (e.g. from an import) with a single save
+    public void addTasks(List<Task> tasks) {
+        for (Task task : tasks) {
+            task.setId(nextTaskId++);
+            tasksByDate.computeIfAbsent(key(task.getDate()), k -> new ArrayList<>()).add(task);
+        }
+        if (!tasks.isEmpty()) saveData();
+    }
+
+    public List<Task> getAllTasksSorted() {
+        List<Task> all = new ArrayList<>();
+        tasksByDate.values().forEach(all::addAll);
+        all.sort(BY_TIME);
+        return all;
+    }
+
     public Map<String, List<Task>> getAllTasks() { return new HashMap<>(tasksByDate); }
 }
