@@ -1,0 +1,62 @@
+# Temporary diagnostic: can a jpackage-built app start /bin/sh on macOS (what the updater does)?
+name: macOS spawn test
+
+on:
+  push:
+    branches: [claude/fervent-knuth-0y7bmk]
+
+jobs:
+  spawn:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build a test app the same way as MyCalendar
+        run: |
+          mkdir -p src in
+          cat > src/Spawn.java <<'EOF'
+          public class Spawn {
+              public static void main(String[] args) throws Exception {
+                  System.out.println("java " + System.getProperty("java.runtime.version")
+                      + ", launchMechanism=" + System.getProperty("jdk.lang.Process.launchMechanism"));
+                  try {
+                      Process p = new ProcessBuilder("/bin/sh", "-c", "echo spawned").inheritIO().start();
+                      System.out.println("exit " + p.waitFor());
+                      System.out.println("RESULT: OK");
+                  } catch (Exception e) {
+                      System.out.println("RESULT: FAILED " + e);
+                  }
+              }
+          }
+          EOF
+          javac --release 17 -d cls src/Spawn.java
+          jar --create --file in/spawn.jar --main-class Spawn -C cls .
+          jpackage --type app-image --name SpawnTest --app-version 2.2 --input in --main-jar spawn.jar \
+            --main-class Spawn --add-modules java.desktop,java.prefs,jdk.crypto.ec \
+            --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-9" --dest out
+          ls -l out/SpawnTest.app/Contents/runtime/Contents/Home/lib/jspawnhelper
+          codesign -dv out/SpawnTest.app 2>&1 | head -5 || true
+      - name: 1. As built
+        run: out/SpawnTest.app/Contents/MacOS/SpawnTest
+      - name: 2. Copied to Applications with the quarantine flag (like a downloaded .dmg)
+        run: |
+          ditto out/SpawnTest.app "$HOME/Applications/SpawnTest.app"
+          xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" "$HOME/Applications/SpawnTest.app"
+          "$HOME/Applications/SpawnTest.app/Contents/MacOS/SpawnTest"
+      - name: 3. FORK launch mechanism
+        run: |
+          JAVA_TOOL_OPTIONS="-Djdk.lang.Process.launchMechanism=FORK" out/SpawnTest.app/Contents/MacOS/SpawnTest
+      - name: 4. Downloaded v2.1 Apple Silicon app, started the way Finder would
+        if: matrix.os == 'macos-latest'
+        run: |
+          curl -fsSL -o v21.dmg https://github.com/Mayank141-web/Calendar-App/releases/download/v2.1/MyCalendar-2.1-macOS-AppleSilicon.dmg
+          hdiutil attach -nobrowse -quiet -mountpoint mnt v21.dmg
+          ls -l mnt/MyCalendar.app/Contents/runtime/Contents/Home/lib/jspawnhelper
+          mnt/MyCalendar.app/Contents/runtime/Contents/Home/lib/jspawnhelper; echo "jspawnhelper with no arguments exits $?"
+          hdiutil detach -quiet mnt
