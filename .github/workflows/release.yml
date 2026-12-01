@@ -1,10 +1,12 @@
 # Builds MyCalendar for Windows, macOS and Linux and publishes the files to a GitHub Release.
-# To release: bump the VERSION file, then push a matching tag (e.g. "v2.1"), or run it from the Actions tab.
+# To release: bump the VERSION file and merge it into main. If there's no release for that version yet,
+# this tags the merge as v<VERSION> and publishes it. Pushing a matching tag (e.g. "v2.2") also works.
 name: Build & Release
 
 on:
   push:
     tags: ["v*"]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +25,7 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - name: Read version
@@ -33,6 +36,16 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME doesn't match VERSION file ($VERSION)"; exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # Publish for a version tag, or for main when this version has no tag yet
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            PUBLISH=true
+          elif [[ "$GITHUB_REF" == refs/heads/main ]] && ! git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            PUBLISH=true
+          else
+            PUBLISH=false
+          fi
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION, publish: $PUBLISH"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -53,6 +66,7 @@ jobs:
   package:
     name: Package (${{ matrix.label }})
     needs: jar
+    if: needs.jar.outputs.publish == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -149,7 +163,7 @@ jobs:
   release:
     name: Publish release
     needs: [jar, package]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: needs.jar.outputs.publish == 'true'
     runs-on: ubuntu-22.04
     env:
       APP_VERSION: ${{ needs.jar.outputs.version }}
@@ -166,6 +180,12 @@ jobs:
           # The installers and the built-in updater verify every download against this list
           (cd release && sha256sum -- * > SHA256SUMS.txt)
           cat release/SHA256SUMS.txt
+      # Creating the tag with git first, then the release for that existing tag
+      - name: Create the version tag
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: |
+          git tag "v$APP_VERSION" "$GITHUB_SHA"
+          git push origin "v$APP_VERSION"
       - uses: softprops/action-gh-release@v2
         with:
           name: MyCalendar v${{ env.APP_VERSION }}
