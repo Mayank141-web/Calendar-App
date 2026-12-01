@@ -204,7 +204,7 @@ jpackage --name MyCalendar --app-version 2.2 \
 
 ### Releases
 
-To publish a new version, change the number in `VERSION` (for example to `2.2`), then push a matching tag (`v2.2`). Installed copies offer the update the next time they start. Pushing the tag runs the [Build & Release](.github/workflows/release.yml) workflow. It builds the JAR, the Windows `.msi`/`.zip`, the macOS `.dmg` files (Apple Silicon and Intel), and the Linux `.deb`/`.rpm`/`.AppImage`/`.tar.gz` on GitHub's own Windows, macOS and Linux machines, then attaches them all to a GitHub Release along with `SHA256SUMS.txt`. Finally it installs the new release with the terminal commands on Windows, macOS and Linux to check they work.
+To publish a new version, change the number in `VERSION` (for example to `2.3`) and merge it into `main`. When `main` has a version with no release yet, the workflow tags it (`v2.3`) and publishes it. Pushing a matching tag yourself works too. Installed copies offer the update the next time they start. Each release runs the [Build & Release](.github/workflows/release.yml) workflow. It builds the JAR, the Windows `.msi`/`.zip`, the macOS `.dmg` files (Apple Silicon and Intel), and the Linux `.deb`/`.rpm`/`.AppImage`/`.tar.gz` on GitHub's own Windows, macOS and Linux machines, then attaches them all to a GitHub Release along with `SHA256SUMS.txt`. Finally it installs the new release with the terminal commands on Windows, macOS and Linux to check they work.
 
 ---
 
