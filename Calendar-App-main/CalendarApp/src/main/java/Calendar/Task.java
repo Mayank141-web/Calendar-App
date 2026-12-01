@@ -16,6 +16,7 @@ public class Task implements Serializable {
     private String title;
     private String description;
     private LocalDateTime dateTime;
+    private String uid; // calendar-wide ID used in .ics files; null until first exported or imported
 
     public Task(LocalDate date) {
         this.dateTime = LocalDateTime.of(date, LocalTime.of(9, 0)); // Default to 9:00 AM
@@ -33,6 +34,9 @@ public class Task implements Serializable {
 
     public LocalDateTime getDateTime() { return dateTime; }
     public void setDateTime(LocalDateTime dateTime) { this.dateTime = dateTime; }
+
+    public String getUid() { return uid; }
+    public void setUid(String uid) { this.uid = uid; }
 
     public LocalDate getDate() { return dateTime.toLocalDate(); }
 
