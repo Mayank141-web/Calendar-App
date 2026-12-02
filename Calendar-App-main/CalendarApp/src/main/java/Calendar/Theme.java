@@ -30,9 +30,11 @@ public final class Theme {
     public static Color border()     { return dark ? Color.decode("#3a3c42") : Color.LIGHT_GRAY; }
     public static Color neutralButton() { return dark ? Color.decode("#3a3c42") : Color.decode("#e4e4e4"); }
 
-    // Logical font: maps to Helvetica/Arial/DejaVu Sans etc. depending on the OS
+    private static final java.util.Map<Integer, Font> FONTS = new java.util.HashMap<>();
+
+    // Logical font: maps to Helvetica/Arial/DejaVu Sans etc. depending on the OS. Cached, since every refresh asks again.
     public static Font font(int style, int size) {
-        return new Font(Font.SANS_SERIF, style, size);
+        return FONTS.computeIfAbsent(style * 1000 + size, key -> new Font(Font.SANS_SERIF, style, size));
     }
 
     // Some Linux/Windows fonts lack symbols like ◀ or ✎, so fall back to plain text

@@ -1,0 +1,9 @@
+# Shown inside MyCalendar after an update. Newest version first.
+# "= <version>" starts a version; "- What changed | How it affects you" adds a change.
+# Every release needs a section for its version: the release build stops if it's missing.
+
+= 2.3
+- You'll see this window after every update | From now on, whenever MyCalendar updates, it tells you what's new and what it means for you, so you never have to look it up.
+- MyCalendar opens faster | The calendar appears sooner after you start the app.
+- Adding, editing and deleting tasks feels quicker | Changes are now saved in the background, so the app responds straight away. They're still saved immediately, even if you close MyCalendar right after.
+- MyCalendar closes faster | If nothing changed since the last save, MyCalendar no longer re-saves your whole calendar when you close it.

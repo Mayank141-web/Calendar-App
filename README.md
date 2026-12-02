@@ -15,7 +15,8 @@ The app has two panels: a **monthly calendar** on the left and a **task list** o
 - **Light Mode / Dark Mode toggle**: one click switches the whole app. The choice is stored in `calendar_data.ser` with your tasks, so the app opens in the mode you last used
 - **Import and export `.ics` calendar files**: move events to and from Google Calendar, Apple Calendar, Outlook or another copy of MyCalendar. Pick whole days, single events, or everything
 - **One-command install from the terminal** on Windows, macOS and Linux
-- **Automatic updates**: the app checks for a new version each time it starts and installs it with one click, keeping your calendar
+- **Automatic updates**: the app checks for a new version each time it starts and installs it with one click, keeping your calendar. Afterwards it shows **what changed and what it means for you**
+- **Quick to open**: each release bundles a startup cache of the Java classes MyCalendar uses, so it opens in roughly half the time, and saving happens in the background so buttons never wait for the disk
 - **Cross-platform**: native installers for Windows, macOS (Apple Silicon and Intel) and Linux (any distro), plus a plain `.jar` for any system with Java
 - **Monthly calendar view** with previous/next month buttons
 - **Per-day task panel** listing that day's tasks in time order
@@ -80,6 +81,7 @@ Each time MyCalendar starts, it checks this repo's latest release in the backgro
 1. downloads the right file for your system from the release,
 2. verifies it against the release's `SHA256SUMS.txt` (a mismatch cancels the update),
 3. closes MyCalendar (saving your calendar), swaps in the new version, and reopens it.
+4. shows a **What's new** window listing each change and how it affects you. If you skipped versions, it lists them all.
 
 | How you installed | Updates |
 |---|---|
@@ -139,12 +141,15 @@ Calendar-App-main/CalendarApp/
 │   ├── Ics.java           # Reads and writes .ics calendar files
 │   ├── IcsTransfer.java   # Import/Export buttons, file pickers and drag-and-drop
 │   ├── SelectionDialog.java # Pick days or events to import/export
+│   ├── WhatsNew.java      # The "What's new" window shown after an update
+│   ├── Training.java      # Build-time run that records which classes go in the startup cache
 │   ├── TaskManager.java   # Data layer: tasks + Light/Dark setting, file save/load/search
 │   ├── Task.java          # Serializable task model (title, description, dateTime)
 │   └── DayLabel.java      # Styled JLabel used for calendar day cells
 ├── src/main/resources/
-│   └── icon.png           # Window icon
-└── packaging/             # App icons (.ico / .icns / .png) and the Linux desktop entry
+│   ├── icon.png           # Window icon
+│   └── whats-new.txt      # Notes for the "What's new" window, one section per version
+└── packaging/             # App icons, the Linux desktop entry, and build-runtime.sh (Java runtime + startup cache)
 .github/workflows/release.yml   # Builds every installer and publishes the GitHub Release
 install.sh / install.ps1        # Terminal installers (macOS/Linux and Windows)
 VERSION                         # The app's version number, used by the release build
@@ -204,7 +209,7 @@ jpackage --name MyCalendar --app-version 2.2 \
 
 ### Releases
 
-To publish a new version, change the number in `VERSION` (for example to `2.3`) and merge it into `main`. When `main` has a version with no release yet, the workflow tags it (`v2.3`) and publishes it. Pushing a matching tag yourself works too. Installed copies offer the update the next time they start. Each release runs the [Build & Release](.github/workflows/release.yml) workflow. It builds the JAR, the Windows `.msi`/`.zip`, the macOS `.dmg` files (Apple Silicon and Intel), and the Linux `.deb`/`.rpm`/`.AppImage`/`.tar.gz` on GitHub's own Windows, macOS and Linux machines, then attaches them all to a GitHub Release along with `SHA256SUMS.txt`. Finally it installs the new release with the terminal commands on Windows, macOS and Linux to check they work.
+To publish a new version, change the number in `VERSION` (for example to `2.4`), add a `= 2.4` section to `src/main/resources/whats-new.txt` saying what changed and how it affects users (the build stops if it's missing), and merge it into `main`. When `main` has a version with no release yet, the workflow tags it (`v2.4`) and publishes it. Pushing a matching tag yourself works too. Installed copies offer the update the next time they start. Each release runs the [Build & Release](.github/workflows/release.yml) workflow. It builds the JAR, the Windows `.msi`/`.zip`, the macOS `.dmg` files (Apple Silicon and Intel), and the Linux `.deb`/`.rpm`/`.AppImage`/`.tar.gz` on GitHub's own Windows, macOS and Linux machines, then attaches them all to a GitHub Release along with `SHA256SUMS.txt`. Finally it installs the new release with the terminal commands on Windows, macOS and Linux to check they work.
 
 ---
 

@@ -1,11 +1,14 @@
 # Builds MyCalendar for Windows, macOS and Linux and publishes the files to a GitHub Release.
 # To release: bump the VERSION file and merge it into main. If there's no release for that version yet,
 # this tags the merge as v<VERSION> and publishes it. Pushing a matching tag (e.g. "v2.2") also works.
+# Pull requests build and test every package without publishing.
 name: Build & Release
 
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -18,6 +21,8 @@ env:
   PROJECT_DIR: Calendar-App-main/CalendarApp
   # jdk.crypto.ec lets the built-in update check talk HTTPS to GitHub
   MODULES: java.desktop,java.prefs,jdk.crypto.ec
+  # Serial GC and the quick (C1) compiler: same speed for this small app, about 20 MB less memory
+  JAVA_OPTIONS: -XX:+UseSerialGC -XX:TieredStopAtLevel=1
 
 jobs:
   jar:
@@ -36,6 +41,10 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME doesn't match VERSION file ($VERSION)"; exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # The "What's new" window after updating needs notes for every version
+          if ! grep -qx "= $VERSION" "$PROJECT_DIR/src/main/resources/whats-new.txt"; then
+            echo "::error::Add a '= $VERSION' section to $PROJECT_DIR/src/main/resources/whats-new.txt"; exit 1
+          fi
           # Publish for a version tag, or for main when this version has no tag yet
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             PUBLISH=true
@@ -66,7 +75,7 @@ jobs:
   package:
     name: Package (${{ matrix.label }})
     needs: jar
-    if: needs.jar.outputs.publish == 'true'
+    if: needs.jar.outputs.publish == 'true' || github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -98,7 +107,10 @@ jobs:
 
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm fakeroot
+        run: sudo apt-get update && sudo apt-get install -y rpm fakeroot xvfb
+
+      - name: Build the Java runtime with its startup cache
+        run: bash "$PROJECT_DIR/packaging/build-runtime.sh" input/MyCalendar.jar runtime "$MODULES"
 
       - name: Build native packages
         run: |
@@ -106,38 +118,48 @@ jobs:
           ICONS="$PROJECT_DIR/packaging"
           mkdir -p dist out
           COMMON=(--name "$APP_NAME" --app-version "$APP_VERSION" --vendor "$APP_NAME"
-                  --description "Calendar and task manager with Light and Dark Mode"
-                  --input input --main-jar MyCalendar.jar --main-class Calendar.Main
-                  --add-modules "$MODULES"
-                  --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-9")
+                  --description "Calendar and task manager with Light and Dark Mode")
+          IMAGE=(--input input --main-jar MyCalendar.jar --main-class Calendar.Main
+                 --runtime-image runtime --java-options "$JAVA_OPTIONS")
 
+          # Opens every screen of the built app once, with the startup cache required (fails if it's unusable)
+          smoke() {
+            local wrap=()
+            [ "$RUNNER_OS" = Linux ] && wrap=(xvfb-run -a)
+            JAVA_TOOL_OPTIONS="-Xshare:on -Dmycalendar.training=true -Duser.home=$RUNNER_TEMP/smoke" ${wrap[@]+"${wrap[@]}"} "$@"
+            echo "Smoke test passed: $*"
+          }
+
+          # The app is built once, tested, then wrapped into each installer
           case "$RUNNER_OS" in
             Windows)
-              WIN=(--icon "$ICONS/icon.ico")
-              jpackage "${COMMON[@]}" "${WIN[@]}" --type msi --dest out \
+              jpackage "${COMMON[@]}" "${IMAGE[@]}" --icon "$ICONS/icon.ico" --type app-image --dest out
+              smoke "out/$APP_NAME/$APP_NAME.exe"
+              jpackage "${COMMON[@]}" --app-image "out/$APP_NAME" --type msi --dest out \
                 --win-menu --win-shortcut --win-dir-chooser --win-per-user-install \
                 --win-upgrade-uuid 5b0e4f53-7c43-4c2a-9b0e-6d2a1f1c8a20
               mv out/*.msi "dist/$APP_NAME-$APP_VERSION-Windows-x64.msi"
-              jpackage "${COMMON[@]}" "${WIN[@]}" --type app-image --dest out
               # Marks the portable copy so the built-in updater sends it to the download page instead
               echo "Portable copy: download new versions from the Releases page." > "out/$APP_NAME/.portable"
               (cd out && 7z a -tzip "../dist/$APP_NAME-$APP_VERSION-Windows-x64-portable.zip" "$APP_NAME" > /dev/null)
               ;;
             macOS)
-              jpackage "${COMMON[@]}" --icon "$ICONS/icon.icns" --type dmg --dest out \
+              jpackage "${COMMON[@]}" "${IMAGE[@]}" --icon "$ICONS/icon.icns" --type app-image --dest out \
                 --mac-package-name "$APP_NAME"
+              smoke "out/$APP_NAME.app/Contents/MacOS/$APP_NAME"
+              jpackage "${COMMON[@]}" --app-image "out/$APP_NAME.app" --type dmg --dest out --mac-package-name "$APP_NAME"
               mv out/*.dmg "dist/$APP_NAME-$APP_VERSION-${{ matrix.label }}.dmg"
               ;;
             Linux)
-              LNX=(--icon "$ICONS/icon-256.png")
+              jpackage "${COMMON[@]}" "${IMAGE[@]}" --icon "$ICONS/icon-256.png" --type app-image --dest out
+              smoke "out/$APP_NAME/bin/$APP_NAME"
               LNX_INSTALL=(--linux-shortcut --linux-menu-group Office --linux-app-category office)
-              jpackage "${COMMON[@]}" "${LNX[@]}" "${LNX_INSTALL[@]}" --type deb --dest out
+              jpackage "${COMMON[@]}" --app-image "out/$APP_NAME" "${LNX_INSTALL[@]}" --type deb --dest out
               mv out/*.deb "dist/$APP_NAME-$APP_VERSION-Linux-amd64.deb"
-              jpackage "${COMMON[@]}" "${LNX[@]}" "${LNX_INSTALL[@]}" --type rpm --dest out
+              jpackage "${COMMON[@]}" --app-image "out/$APP_NAME" "${LNX_INSTALL[@]}" --type rpm --dest out
               mv out/*.rpm "dist/$APP_NAME-$APP_VERSION-Linux-x86_64.rpm"
 
               # Portable folder: works on any distro, just extract and run
-              jpackage "${COMMON[@]}" "${LNX[@]}" --type app-image --dest out
               tar -C out -czf "dist/$APP_NAME-$APP_VERSION-Linux-x86_64.tar.gz" "$APP_NAME"
 
               # AppImage: single file that runs on any distro
@@ -213,10 +235,15 @@ jobs:
           sh install.sh
           if [ "$RUNNER_OS" = macOS ]; then
             plutil -extract CFBundleShortVersionString raw /Applications/MyCalendar.app/Contents/Info.plist | grep -Fx "$APP_VERSION"
+            APP=(/Applications/MyCalendar.app/Contents/MacOS/MyCalendar)
           else
             grep -F "app-version=$APP_VERSION" ~/.local/share/MyCalendar/lib/app/MyCalendar.cfg
             test -x ~/.local/bin/mycalendar
+            sudo apt-get install -y -qq xvfb > /dev/null
+            APP=(xvfb-run -a "$HOME/.local/share/MyCalendar/bin/MyCalendar")
           fi
+          # Opens every screen of the installed app once, with the startup cache required
+          JAVA_TOOL_OPTIONS="-Xshare:on -Dmycalendar.training=true -Duser.home=$RUNNER_TEMP/smoke" "${APP[@]}"
       - name: Install with install.ps1
         if: runner.os == 'Windows'
         shell: powershell
@@ -226,3 +253,7 @@ jobs:
           if (-not $cfg) { throw 'MyCalendar was not installed' }
           Write-Host "Installed at $($cfg.Directory.Parent.FullName)"
           if (-not (Select-String -Path $cfg.FullName -SimpleMatch "app-version=$env:APP_VERSION")) { throw 'Wrong version installed' }
+          # Opens every screen of the installed app once, with the startup cache required
+          $env:JAVA_TOOL_OPTIONS = "-Xshare:on -Dmycalendar.training=true -Duser.home=$env:RUNNER_TEMP\smoke"
+          $run = Start-Process -FilePath (Join-Path $cfg.Directory.Parent.FullName 'MyCalendar.exe') -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "MyCalendar exited with code $($run.ExitCode)" }
