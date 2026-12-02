@@ -4,6 +4,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.net.URL;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 public class Main {
     public static void main(String[] args) {
@@ -18,6 +19,10 @@ public class Main {
             System.setProperty("swing.aatext", "true");
         }
 
+        // Start reading the calendar file now, in parallel with the window system starting up
+        CompletableFuture<TaskManager> data = CompletableFuture.supplyAsync(
+                () -> TaskManager.loadData(TaskManager.findFile()));
+
         SwingUtilities.invokeLater(() -> {
             String version = Updater.currentVersion();
             JFrame frame = new JFrame(version != null ? "MyCalendar " + version : "MyCalendar");
@@ -29,35 +34,41 @@ public class Main {
             URL icon = Main.class.getResource("/icon.png");
             if (icon != null) frame.setIconImage(new ImageIcon(icon).getImage());
 
-            // Loading screen
+            if (data.isDone()) {
+                start(frame, loaded(data)); // usually the case: the first thing drawn is the calendar
+                return;
+            }
+            // Loading screen, while a first launch searches for the calendar file
             JLabel loadingLabel = new JLabel("Searching for calendar data...", JLabel.CENTER);
             loadingLabel.setFont(Theme.font(Font.PLAIN, 16));
             loadingLabel.setForeground(Color.GRAY);
             frame.getContentPane().add(loadingLabel);
             frame.setVisible(true);
+            data.whenComplete((result, error) -> SwingUtilities.invokeLater(() -> start(frame, loaded(data))));
+        });
+    }
 
-            // Search and load on background thread, then populate UI
-            new SwingWorker<TaskManager, Void>() {
-                @Override
-                protected TaskManager doInBackground() {
-                    return TaskManager.loadData(TaskManager.findFile());
-                }
+    private static TaskManager loaded(CompletableFuture<TaskManager> data) {
+        try {
+            return data.join();
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            return new TaskManager();
+        }
+    }
 
-                @Override
-                protected void done() {
-                    TaskManager taskManager;
-                    try {
-                        taskManager = get();
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        taskManager = new TaskManager();
-                    }
-                    new App(frame, taskManager);
-                    // Saves everything, including the current Light/Dark mode, when the app closes
-                    Runtime.getRuntime().addShutdownHook(new Thread(taskManager::saveData));
-                    Updater.checkInBackground(frame);
-                }
-            }.execute();
+    private static void start(JFrame frame, TaskManager taskManager) {
+        App app = new App(frame, taskManager);
+        frame.setVisible(true);
+        // Writes any change that's still on its way to disk (including the Light/Dark mode) when the app closes
+        Runtime.getRuntime().addShutdownHook(new Thread(TaskManager::flush));
+        if (Boolean.getBoolean("mycalendar.training")) {
+            Training.run(app);
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            WhatsNew.showIfUpdated(app);
+            Updater.checkInBackground(frame);
         });
     }
 }

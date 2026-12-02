@@ -21,6 +21,8 @@ public class TaskManager implements Serializable {
     private final Map<String, List<Task>> tasksByDate;
     private int nextTaskId;
     private boolean darkMode;
+    private String lastSeenVersion;             // version that last ran, for the "What's new" window; null before 2.3
+    private transient boolean loadedFromFile;   // false for a brand-new calendar
 
     // Skips dirs that are inaccessible, system-level, or guaranteed irrelevant (macOS, Linux and Windows)
     private static final Set<String> SKIP_DIRS = new HashSet<>(Arrays.asList(
@@ -101,23 +103,55 @@ public class TaskManager implements Serializable {
         return null;
     }
 
-    // Synchronized because the shutdown hook may save while the UI thread is saving.
-    // Writes to a temp file first so a crash mid-save can't corrupt the existing data.
-    public synchronized void saveData() {
+    // ---- Saving ----
+    // The calendar is turned into bytes straight away (a consistent snapshot), and the disk write happens on a
+    // background thread so buttons never wait for the disk. Quick changes in a row are written once.
+    private static final Object WRITE_LOCK = new Object();
+    private static byte[] pendingSave; // newest snapshot not yet on disk, guarded by WRITE_LOCK
+    private static final java.util.concurrent.ExecutorService SAVER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "calendar-save");
+                thread.setDaemon(true);
+                return thread;
+            });
+
+    public void saveData() {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(4096);
+        try (ObjectOutputStream oos = new ObjectOutputStream(bytes)) {
+            oos.writeObject(this);
+        } catch (IOException e) {
+            System.err.println("Error saving data: " + e.getMessage());
+            return;
+        }
+        synchronized (WRITE_LOCK) {
+            pendingSave = bytes.toByteArray();
+        }
+        SAVER.execute(TaskManager::flush);
+    }
+
+    // Writes the newest snapshot, if any. The shutdown hook calls this too, so nothing is lost on exit,
+    // and an unchanged calendar isn't written again when the app closes.
+    public static void flush() {
+        synchronized (WRITE_LOCK) {
+            byte[] data = pendingSave;
+            if (data == null) return;
+            pendingSave = null;
+            write(data);
+        }
+    }
+
+    // Writes to a temp file first so a crash mid-save can't corrupt the existing data
+    private static void write(byte[] data) {
         Path path = Paths.get(prefs().get(PREF_KEY, defaultPath().toString()));
         Path temp = path.resolveSibling(FILENAME + ".tmp");
         try {
             if (path.getParent() != null) Files.createDirectories(path.getParent());
-            try (ObjectOutputStream oos = new ObjectOutputStream(
-                    new BufferedOutputStream(Files.newOutputStream(temp)))) {
-                oos.writeObject(this);
-            }
+            Files.write(temp, data);
             try {
                 Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException e) {
                 Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
             }
-            System.out.println("Data saved to " + path);
         } catch (IOException e) {
             System.err.println("Error saving data: " + e.getMessage());
         }
@@ -126,8 +160,10 @@ public class TaskManager implements Serializable {
     public static TaskManager loadData(String path) {
         if (path == null || !Files.exists(Paths.get(path))) return new TaskManager();
         try (ObjectInputStream ois = new ObjectInputStream(
-                new BufferedInputStream(Files.newInputStream(Paths.get(path))))) {
-            return (TaskManager) ois.readObject();
+                new BufferedInputStream(Files.newInputStream(Paths.get(path)), 16384))) {
+            TaskManager loaded = (TaskManager) ois.readObject();
+            loaded.loadedFromFile = true;
+            return loaded;
         } catch (IOException | ClassNotFoundException | ClassCastException e) {
             System.err.println("Error loading data: " + e.getMessage());
             // Keep a copy so the unreadable file isn't lost when the next save overwrites it
@@ -140,6 +176,15 @@ public class TaskManager implements Serializable {
 
     private static String key(LocalDate date) {
         return date.format(KEY_FORMAT);
+    }
+
+    public boolean wasLoadedFromFile() { return loadedFromFile; }
+
+    public String getLastSeenVersion() { return lastSeenVersion; }
+
+    public void setLastSeenVersion(String version) {
+        lastSeenVersion = version;
+        saveData();
     }
 
     public boolean isDarkMode() { return darkMode; }
@@ -206,6 +251,4 @@ public class TaskManager implements Serializable {
         all.sort(BY_TIME);
         return all;
     }
-
-    public Map<String, List<Task>> getAllTasks() { return new HashMap<>(tasksByDate); }
 }
