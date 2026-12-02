@@ -216,10 +216,12 @@ jobs:
           body_path: .github/release-notes.md
           files: release/*
 
-  # Installs the release that was just published with the terminal one-liners, on each OS
+  # Installs the release that was just published with the terminal one-liners, on each OS.
+  # On pull requests it tests the install scripts against the current latest release instead.
   verify-install:
     name: Verify install (${{ matrix.os }})
     needs: [jar, release]
+    if: ${{ !cancelled() && (needs.release.result == 'success' || github.event_name == 'pull_request') }}
     strategy:
       fail-fast: false
       matrix:
@@ -229,15 +231,26 @@ jobs:
       APP_VERSION: ${{ needs.jar.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Expected version
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            V=$(curl -fsSIL -o /dev/null -w '%{url_effective}' "https://github.com/$GITHUB_REPOSITORY/releases/latest")
+            V=${V##*/tag/v}
+          else
+            V=$APP_VERSION
+          fi
+          echo "Expecting MyCalendar $V"
+          echo "EXPECTED_VERSION=$V" >> "$GITHUB_ENV"
       - name: Install with install.sh
         if: runner.os != 'Windows'
         run: |
           sh install.sh
           if [ "$RUNNER_OS" = macOS ]; then
-            plutil -extract CFBundleShortVersionString raw /Applications/MyCalendar.app/Contents/Info.plist | grep -Fx "$APP_VERSION"
+            plutil -extract CFBundleShortVersionString raw /Applications/MyCalendar.app/Contents/Info.plist | grep -Fx "$EXPECTED_VERSION"
             APP=(/Applications/MyCalendar.app/Contents/MacOS/MyCalendar)
           else
-            grep -F "app-version=$APP_VERSION" ~/.local/share/MyCalendar/lib/app/MyCalendar.cfg
+            grep -F "app-version=$EXPECTED_VERSION" ~/.local/share/MyCalendar/lib/app/MyCalendar.cfg
             test -x ~/.local/bin/mycalendar
             sudo apt-get install -y -qq xvfb > /dev/null
             APP=(xvfb-run -a "$HOME/.local/share/MyCalendar/bin/MyCalendar")
@@ -252,7 +265,7 @@ jobs:
           $cfg = Get-ChildItem -Path $env:LOCALAPPDATA, $env:ProgramFiles -Filter MyCalendar.cfg -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $cfg) { throw 'MyCalendar was not installed' }
           Write-Host "Installed at $($cfg.Directory.Parent.FullName)"
-          if (-not (Select-String -Path $cfg.FullName -SimpleMatch "app-version=$env:APP_VERSION")) { throw 'Wrong version installed' }
+          if (-not (Select-String -Path $cfg.FullName -SimpleMatch "app-version=$env:EXPECTED_VERSION")) { throw 'Wrong version installed' }
           # Opens every screen of the installed app once, with the startup cache required
           $env:JAVA_TOOL_OPTIONS = "-Xshare:on -Dmycalendar.training=true -Duser.home=$env:RUNNER_TEMP\smoke"
           $run = Start-Process -FilePath (Join-Path $cfg.Directory.Parent.FullName 'MyCalendar.exe') -Wait -PassThru

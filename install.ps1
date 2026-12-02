@@ -8,26 +8,30 @@
 
     $repo = 'Mayank141-web/Calendar-App'
     $headers = @{ 'User-Agent' = 'MyCalendar-installer' }
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers
-    $version = $release.tag_name -replace '^v', ''
-
-    $msiAsset = $release.assets | Where-Object { $_.name -like '*Windows-x64.msi' } | Select-Object -First 1
-    $sumsAsset = $release.assets | Where-Object { $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
-    if (-not $msiAsset -or -not $sumsAsset) { throw 'The latest release has no Windows installer.' }
+    # The "latest release" page redirects to the newest version's tag. Unlike GitHub's API, it has no
+    # 60-requests-per-hour limit, so it also works on busy shared networks (schools, offices).
+    $page = Invoke-WebRequest -Uri "https://github.com/$repo/releases/latest" -Method Head -Headers $headers -UseBasicParsing
+    $tagUrl = if ($page.BaseResponse.ResponseUri) { $page.BaseResponse.ResponseUri.AbsoluteUri }   # Windows PowerShell 5.1
+              else { $page.BaseResponse.RequestMessage.RequestUri.AbsoluteUri }                   # PowerShell 7
+    if ($tagUrl -notmatch '/tag/(v[0-9][^/]*)$') { throw "Couldn't find the latest release (got $tagUrl)." }
+    $tag = $Matches[1]
+    $version = $tag -replace '^v', ''
+    $downloads = "https://github.com/$repo/releases/download/$tag"
+    $msiName = "MyCalendar-$version-Windows-x64.msi"
 
     $temp = Join-Path ([IO.Path]::GetTempPath()) ('mycalendar-' + [guid]::NewGuid())
     New-Item -ItemType Directory -Path $temp | Out-Null
     try {
         Write-Host "Downloading MyCalendar $version..."
-        $msi = Join-Path $temp $msiAsset.name
-        Invoke-WebRequest -Uri $msiAsset.browser_download_url -OutFile $msi -Headers $headers -UseBasicParsing
-        $sums = (Invoke-WebRequest -Uri $sumsAsset.browser_download_url -Headers $headers -UseBasicParsing).Content
+        $msi = Join-Path $temp $msiName
+        Invoke-WebRequest -Uri "$downloads/$msiName" -OutFile $msi -Headers $headers -UseBasicParsing
+        $sums = (Invoke-WebRequest -Uri "$downloads/SHA256SUMS.txt" -Headers $headers -UseBasicParsing).Content
         if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
 
         $expected = $null
         foreach ($line in ($sums -split "`r?`n")) {
             $parts = $line.Trim() -split '\s+\*?', 2
-            if ($parts.Count -eq 2 -and $parts[1] -eq $msiAsset.name) { $expected = $parts[0] }
+            if ($parts.Count -eq 2 -and $parts[1] -eq $msiName) { $expected = $parts[0] }
         }
         $actual = (Get-FileHash -Path $msi -Algorithm SHA256).Hash
         if (-not $expected -or $actual -ne $expected.ToUpperInvariant()) { throw 'Checksum mismatch, download discarded.' }

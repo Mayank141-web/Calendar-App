@@ -5,7 +5,9 @@
 set -eu
 
 REPO="Mayank141-web/Calendar-App"
-API="https://api.github.com/repos/$REPO/releases/latest"
+# The "latest release" page redirects to the newest version's tag. Unlike GitHub's API, it has no
+# 60-requests-per-hour limit, so it also works on busy shared networks (schools, offices).
+LATEST="https://github.com/$REPO/releases/latest"
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
@@ -15,23 +17,27 @@ command -v curl >/dev/null 2>&1 || fail "curl is required"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-curl -fsSL -H "Accept: application/vnd.github+json" "$API" -o "$TMP/release.json" \
-    || fail "couldn't reach GitHub"
-VERSION=$(grep -o '"tag_name": *"[^"]*"' "$TMP/release.json" | head -n 1 | sed 's/.*"v\{0,1\}\([^"]*\)"$/\1/')
+TAG_URL=$(curl -fsSIL -o /dev/null -w '%{url_effective}' "$LATEST") || fail "couldn't reach GitHub"
+TAG=${TAG_URL##*/tag/}
+case "$TAG" in v[0-9]*) ;; *) fail "couldn't find the latest release (got $TAG_URL)" ;; esac
+VERSION=${TAG#v}
+DOWNLOADS="https://github.com/$REPO/releases/download/$TAG"
 
-# Prints the download URL of the release file whose name ends with $1
+# Prints the download URL of release file "MyCalendar-<version>-$1" (or the checksum list)
 asset_url() {
-    grep -o '"browser_download_url": *"[^"]*'"$1"'"' "$TMP/release.json" | head -n 1 | sed 's/.*"\(https[^"]*\)"$/\1/'
+    case "$1" in
+        SHA256SUMS.txt) printf '%s/SHA256SUMS.txt\n' "$DOWNLOADS" ;;
+        *) printf '%s/MyCalendar-%s-%s\n' "$DOWNLOADS" "$VERSION" "$1" ;;
+    esac
 }
 
 # Downloads the file ending with $1 to $2 and verifies its checksum
 download() {
     url=$(asset_url "$1")
     sums=$(asset_url "SHA256SUMS.txt")
-    [ -n "$url" ] && [ -n "$sums" ] || fail "no $1 download in the latest release"
     say "Downloading MyCalendar $VERSION..."
-    curl -fL --progress-bar -o "$2" "$url"
-    curl -fsSL -o "$TMP/SHA256SUMS.txt" "$sums"
+    curl -fL --progress-bar -o "$2" "$url" || fail "no $1 download in the latest release"
+    curl -fsSL -o "$TMP/SHA256SUMS.txt" "$sums" || fail "the latest release has no checksum list"
     expected=$(grep " \*\{0,1\}${url##*/}\$" "$TMP/SHA256SUMS.txt" | cut -d ' ' -f 1)
     if command -v sha256sum >/dev/null 2>&1; then
         actual=$(sha256sum "$2" | cut -d ' ' -f 1)
